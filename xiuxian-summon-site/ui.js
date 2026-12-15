@@ -136,6 +136,23 @@
     b.addEventListener("click", function () { showView(b.getAttribute("data-view")); });
   });
 
+  /* ================= 模式：普通人 / 大能 ================= */
+  var mode = "mortal";
+  function setMode(m) {
+    mode = X.modeOf(m);
+    els(".modebtn").forEach(function (b) { b.classList.toggle("is-on", b.getAttribute("data-mode") === mode); });
+    return mode;
+  }
+  els(".modebtn").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var m = b.getAttribute("data-mode");
+      if (m === mode) return;
+      setMode(m);
+      startProfile();
+      toast(m === "great" ? "大能模式：这次抽的是万里挑一的强者" : "普通人模式：大多数人生来普通", 2800);
+    });
+  });
+
   /* ================= 背景星尘 ================= */
   (function () {
     var box = $("bgStars"); if (!box) return;
@@ -415,7 +432,7 @@
     for (var i = 0; i < X.STAGES.length; i++) if (done.indexOf(X.STAGES[i].key) < 0) { next = X.STAGES[i]; break; }
     if (next) {
       $("drawTitle").textContent = "第 " + "一二三四五"[next.n - 1] + " 抽 · " + next.title;
-      $("drawHint").textContent = next.hint;
+      $("drawHint").textContent = X.MODES[mode].name + " · " + next.hint;
       el(".ah-sub", $("altarHint")).textContent = "按住法阵约半秒，松手即抽";
       $("altarLine").textContent = "还差 " + (X.STAGES.length - done.length) + " 段，这个人就完整了。";
     } else {
@@ -446,6 +463,8 @@
       b.face.score.toFixed(1) + '<small> / 10</small></span><br>' + esc(b.face.note) + "</span></div>");
     html.push(kv("姓名", "<b>" + esc(b.name) + "</b>" + (b.daoName ? "　道号 · " + esc(b.daoName) : "")));
     html.push(kv("种族", esc(b.race ? b.race.name : "—") + (b.race ? tierPill(b.race.tier) : "") + "　" + esc(b.gender)));
+    html.push(kv("职业", b.profession ? "<b>" + esc(b.profession.name) + "</b>　<span class=\"tierpill\">" +
+      esc(b.profession.class) + "</span><br>" + esc(b.profession.text) : "—"));
     html.push(kv("发色", esc(b.hairColor ? b.hairColor.text : "—") +
       (b.hairColor ? ' <span class="tierpill" style="background:' + esc(b.hairColor.color) + ';color:#f8f1dc">' + esc(b.hairColor.color) + "</span>" : "")));
     html.push(kv("发型", esc(b.hairStyle ? b.hairStyle.name + "：" + b.hairStyle.text : "—")));
@@ -454,6 +473,7 @@
     html.push(kv("身世", esc(b.origin ? b.origin.text : "—") + '<span class="plus">／</span>' + esc(b.encounter ? b.encounter.text : "—")));
     html.push(kv("外貌", esc(b.lookForm ? b.lookForm.text : "—") + '<span class="plus">／</span>' + esc(b.lookAura ? b.lookAura.text : "—")));
     html.push(kv("性格", esc(b.temperMain ? b.temperMain.text : "—") + '<span class="plus">／</span>' + esc(b.temperQuirk ? b.temperQuirk.text : "—")));
+    html.push(kv("性格标签", b.temperTag ? "<b>" + esc(b.temperTag.name) + "</b>：" + esc(b.temperTag.text) : "—"));
     html.push("</div></div></div>");
     return { html: html.join(""), specs: specs };
   }
@@ -515,6 +535,8 @@
     html.push(kv("异象", pa.omens.length ? pa.omens.map(function (o) { return "<b>" + esc(o.name) + "</b>：" + esc(o.text); }).join("<br>") : "出手时天地不惊。"));
     html.push(kv("结交之人", pa.companion ? "<b>" + esc(pa.companion.name) + "</b>：" + esc(pa.companion.text) : "—"));
     html.push(kv("难忘记忆", pa.memory ? esc(pa.memory.text) : "—"));
+    html.push(kv("趣事", pa.anecdote ? esc(pa.anecdote.text) : "—"));
+    html.push(kv("传奇事迹", pa.legend ? "<b>" + esc(pa.legend.name) + "</b>：" + esc(pa.legend.text) : "（这一位还没有能吹一辈子的事）"));
     html.push("</div>");
     html.push('<div class="combat" style="margin-top:14px;border-top:3px solid var(--ink);padding-top:12px">');
     specs.push({ radar: pa.combat, w: 132, h: 132 });
@@ -548,11 +570,14 @@
         esc((p.race ? p.race.name : "—") + " · " + p.gender) + "</div></div>");
       html.push('<div class="kvs">');
       html.push(kv("情缘", '<span class="bigscore">' + bo.count + '</span> <small>段</small>　<b>' + esc(bo.tone) + "</b>"));
+      if (bo.type) html.push(kv("恋情类型", '<span class="rtag k-' + esc(bo.type.kind) + '">' + esc(bo.type.name) + "</span>" + esc(bo.type.text)));
       html.push(kv("对方", "<b>" + esc(p.name) + "</b>　" + esc(p.race ? p.race.name : "—") + " · " + esc(p.gender) +
         (p.mark ? " · " + esc(p.mark.name) : "") + "<br>" + esc((p.hairColor ? p.hairColor.text.split("，")[0] + "，" : "") +
         (p.hairStyle ? p.hairStyle.name : "")) + (p.sect ? "　" + esc(p.sect.name) : "")));
+      if (bo.roles && bo.roles.text) html.push(kv("攻受", '<b class="roles">' + esc(bo.roles.text) + "</b>"));
       if (bo.start) html.push(kv("缘起", esc(bo.start.text)));
       if (bo.end) html.push(kv("收束", esc(bo.end.text)));
+      if (bo.moments && bo.moments.length) html.push(kv("相恋趣事", bo.moments.map(function (m) { return esc(m.text); }).join("<br>")));
       if (bo.others.length) html.push(kv("另几段", bo.others.map(function (o) {
         return esc(o.name + "（" + o.race + "·" + o.gender + "）");
       }).join("　")));
@@ -570,7 +595,11 @@
     html.push(kv("结局", '<span class="bigscore" style="font-size:20px">' + esc(en.demise ? en.demise.text : "—") + "</span>" +
       (en.demise ? tierPill(en.demise.tier) : "")));
     html.push(kv("寿数", esc(en.note)));
-    html.push("</div></div>");
+    html.push("</div>");
+    if (en.egg) {
+      html.push('<div class="eggblock"><b>★ 彩蛋 · ' + esc(en.egg.name) + "</b><p>" + esc(en.egg.text) + "</p></div>");
+    }
+    html.push("</div>");
     return { html: html.join(""), specs: [] };
   }
 
@@ -581,7 +610,8 @@
     var specs = [], h = [];
     h.push('<article class="card r' + p.rarityIdx + '">');
     h.push('<div class="card-head"><span class="card-kicker">命 格 卡 · 完整传记</span>' +
-      '<span class="rarity"><span class="rarity-name">' + rar.name + '</span>' +
+      '<span class="rarity"><span class="card-mode">' + esc(X.MODES[p.mode || "mortal"].name) + "</span>" +
+      '<span class="rarity-name">' + rar.name + '</span>' +
       '<span class="rarity-onein">1 in ' + esc(p.oneIn) + "</span></span></div>");
     h.push('<div class="hero">');
     specs.push({ o: p, w: 240, h: 320 });
@@ -592,6 +622,8 @@
       '<div class="kv-v" style="margin-top:6px">' + esc(b.gender) + " · " + esc(b.race ? b.race.name : "—") +
       " · " + esc(b.mark ? b.mark.name : "无异征") + "<br>" +
       "颜值 <b>" + b.face.score.toFixed(1) + "</b> / 10　" + esc(b.face.note) + "<br>" +
+      esc(b.profession ? b.profession.name + "（" + b.profession.class + "）" : "—") +
+      "　" + esc(b.temperTag ? "性格 " + b.temperTag.name : "") + "<br>" +
       esc(b.hairColor ? b.hairColor.text.split("，")[0] : "") + "　" + esc(b.hairStyle ? b.hairStyle.name : "") +
       "　生于 " + esc(b.region ? b.region.text.split("，")[0] : "—") + "</div></div>");
     h.push("</div>");
@@ -600,6 +632,7 @@
       kv("身世", esc(b.origin ? b.origin.text : "—") + '<span class="plus">／</span>' + esc(b.encounter ? b.encounter.text : "—")) +
       kv("外貌", esc(b.lookForm ? b.lookForm.text : "—") + '<span class="plus">／</span>' + esc(b.lookAura ? b.lookAura.text : "—")) +
       kv("性格", esc(b.temperMain ? b.temperMain.text : "—") + '<span class="plus">／</span>' + esc(b.temperQuirk ? b.temperQuirk.text : "—")) +
+      kv("性格标签", b.temperTag ? "<b>" + esc(b.temperTag.name) + "</b>：" + esc(b.temperTag.text) : "—") +
       kv("出身地", esc(b.region ? b.region.text : "—")) + "</div></div>");
 
     h.push('<div class="cblock"><h4>天赋</h4>');
@@ -626,6 +659,8 @@
     h.push(kv("异象", pa.omens.length ? pa.omens.map(function (o) { return "<b>" + esc(o.name) + "</b>：" + esc(o.text); }).join("<br>") : "出手时天地不惊。"));
     h.push(kv("道友", pa.companion ? "<b>" + esc(pa.companion.name) + "</b>：" + esc(pa.companion.text) : "—"));
     h.push(kv("记忆", pa.memory ? esc(pa.memory.text) : "—"));
+    h.push(kv("趣事", pa.anecdote ? esc(pa.anecdote.text) : "—"));
+    h.push(kv("传奇事迹", pa.legend ? "<b>" + esc(pa.legend.name) + "</b>：" + esc(pa.legend.text) : "（还没有能吹一辈子的事）"));
     h.push("</div>");
     h.push('<div class="combat" style="margin-top:12px;border-top:3px solid var(--ink);padding-top:12px">');
     specs.push({ radar: pa.combat });
@@ -646,9 +681,12 @@
         esc((pp.race ? pp.race.name : "—") + " · " + pp.gender) + "</div></div>");
       h.push('<div class="kvs">' +
         kv("情缘", '<b style="font-size:18px">' + bo.count + '</b> 段　' + esc(bo.tone)) +
+        (bo.type ? kv("恋情类型", '<span class="rtag k-' + esc(bo.type.kind) + '">' + esc(bo.type.name) + "</span>" + esc(bo.type.text)) : "") +
         kv("对方", "<b>" + esc(pp.name) + "</b>　" + esc(pp.race ? pp.race.name : "—") + " · " + esc(pp.gender) + "<br>" +
           esc(pp.lookForm ? pp.lookForm.text : "") + "<br>" + esc(pp.lookAura ? pp.lookAura.text : "")) +
+        (bo.roles && bo.roles.text ? kv("攻受", '<b class="roles">' + esc(bo.roles.text) + "</b>") : "") +
         (bo.start ? kv("缘起", esc(bo.start.text)) : "") + (bo.end ? kv("收束", esc(bo.end.text)) : "") +
+        (bo.moments && bo.moments.length ? kv("相恋趣事", bo.moments.map(function (m) { return esc(m.text); }).join("<br>")) : "") +
         (bo.others.length ? kv("另几段", bo.others.map(function (o) { return esc(o.name + "（" + o.race + "·" + o.gender + "）"); }).join("　")) : "") +
         "</div></div>");
     }
@@ -656,7 +694,10 @@
 
     h.push('<div class="cblock"><h4>结局</h4><div class="kvs">' +
       kv("结局", "<b>" + esc(en.demise ? en.demise.text : "—") + "</b>" + (en.demise ? tierPill(en.demise.tier) : "")) +
-      kv("寿数", esc(en.note)) + "</div></div>");
+      kv("寿数", esc(en.note)) +
+      (en.egg ? kv("彩蛋", "★ <b>" + esc(en.egg.name) + "</b>") : "") + "</div>" +
+      (en.egg ? '<div class="eggblock"><b>★ 彩蛋 · ' + esc(en.egg.name) + "</b><p>" + esc(en.egg.text) + "</p></div>" : "") +
+      "</div>");
 
     h.push('<div class="card-foot"><div class="cblock" style="padding:0 0 10px"><p>' + esc(X.teaching(p)) + "</p></div>" +
       '<div class="card-seed">召唤码 ' + p.seed + " · 评分 " + p.score.toFixed(2) + "</div></div>");
@@ -730,7 +771,7 @@
   var profile = null, freshKeys = [], summonCalls = 0, releaseCalls = 0;
 
   function startProfile(seed) {
-    profile = X.blank(seed != null ? seed : (Math.random() * 4294967296) >>> 0);
+    profile = X.blank(seed != null ? seed : (Math.random() * 4294967296) >>> 0, mode);
     $("stageSlot").innerHTML = "";
     freshKeys = [];
     renderSteps(profile);
@@ -786,7 +827,7 @@
       if (profile.rarityIdx >= 4 && st.key === "ending") toast("★ " + X.RARITY[profile.rarityIdx].name + " · " + profile.basic.name);
       else if (freshKeys.length > 5) toast("图鉴新收录 " + freshKeys.length + " 条");
       if (savingBond) {
-        var rec = { ts: Date.now(), seed: profile.seed, name: profile.basic.name,
+        var rec = { ts: Date.now(), seed: profile.seed, name: profile.basic.name, mode: profile.mode,
           rarityIdx: profile.rarityIdx, oneIn: profile.oneIn,
           techName: profile.path.technique ? profile.path.technique.name : "—", profile: profile };
         store.history.unshift(rec);
@@ -970,7 +1011,8 @@
         '<span class="hdot" style="background:' + RCOL[h.rarityIdx] + '"></span>' +
         '<span class="hmain"><b>' + esc(h.name) + "</b>" +
         (b && b.daoName ? "<span>道号 " + esc(b.daoName) + "</span>" : "") +
-        "<small>" + esc(h.techName) + " · " + rar.name + " · 1 in " + esc(h.oneIn) +
+        "<small>" + esc(X.MODES[(h.mode || (h.profile && h.profile.mode) || "mortal")].name) + " · " +
+        esc(h.techName) + " · " + rar.name + " · 1 in " + esc(h.oneIn) +
         (pa && pa.peak ? " · " + esc(pa.peak.realm) : "") +
         (b ? " · " + esc(b.race ? b.race.name : "") : "") + "</small></span>" +
         '<span class="hright">' + d.toLocaleDateString() + "<br>" + d.toLocaleTimeString().slice(0, 5) + "</span></button>";
@@ -1115,6 +1157,7 @@
 
   /* ================= 启动 ================= */
   var qs = new URLSearchParams(location.search);
+  setMode(qs.get("mode") || "mortal");          // ?mode=great 直接进大能模式
   if (qs.has("noanim")) document.body.classList.add("no-anim");
   loadStore(); renderFooter(); renderSteps(null);
 
@@ -1170,7 +1213,7 @@
   } else if (qs.has("profile") || qs.has("card") || qs.has("seed")) {
     var s = qs.get("profile") || qs.get("card") || qs.get("seed");
     var seed = /^\d+$/.test(s) ? parseInt(s, 10) : X.hashSeed(s);
-    profile = X.generateProfile(seed);
+    profile = X.generateProfile(seed, mode);
     renderCard(profile); showView("card");
   } else if (qs.has("show")) {
     // ?show=N：停在某档稀有度的揭晓演出上（不自动收尾），用来单独截图检查演出层
@@ -1277,12 +1320,18 @@
         waitIdle(guarded("等演出结束", function () {
           var done = stageLog.length + 1;
           var extra = "";
-          if (st.key === "basic") extra = profile.basic.name + " · " + profile.basic.gender + " · 颜值 " + profile.basic.face.score.toFixed(1);
+          if (st.key === "basic") extra = profile.basic.name + " · " + profile.basic.gender + " · 颜值 " +
+            profile.basic.face.score.toFixed(1) + " · " + (profile.basic.profession ? profile.basic.profession.name + "（" + profile.basic.profession.class + "）" : "") +
+            " · " + (profile.basic.temperTag ? profile.basic.temperTag.name : "");
           if (st.key === "spirit") extra = (profile.spirit.root ? profile.spirit.root.name : "") + " · " + (profile.spirit.physique ? profile.spirit.physique.name : "");
           if (st.key === "path") extra = (profile.path.sect ? profile.path.sect.name : "") + " · " + (profile.path.technique ? profile.path.technique.name : "") +
             " · " + profile.path.peak.realm + " · " + X.rankText(profile.path.peak.rank) + " · 战力 " + profile.path.power;
-          if (st.key === "bond") extra = profile.bond.count + " 段 · " + profile.bond.tone + (profile.bond.partner ? " · " + profile.bond.partner.name : "");
-          if (st.key === "ending") extra = (profile.ending.demise ? profile.ending.demise.text : "") + " · " + profile.ending.note;
+          if (st.key === "bond") extra = profile.bond.count + " 段 · " + profile.bond.tone +
+            (profile.bond.type ? " · " + profile.bond.type.name + "［" + profile.bond.type.kind + "］" : "") +
+            (profile.bond.partner ? " · 对方 " + profile.bond.partner.name + "（" + profile.bond.partner.gender + "）" : "") +
+            (profile.bond.roles && profile.bond.roles.text ? " · 攻受 " + profile.bond.roles.text : "");
+          if (st.key === "ending") extra = (profile.ending.demise ? profile.ending.demise.text : "") + " · " + profile.ending.note +
+            (profile.ending.egg ? " ★彩蛋「" + profile.ending.egg.name + "」" : "");
           stageLog.push("  第" + st.n + "抽 " + st.title + " → " + extra);
           drawOne(cb);
         }));
@@ -1308,6 +1357,7 @@
         var raw = null;
         try { raw = localStorage.getItem(LS.codex); } catch (e) { }
         log.push("");
+        log.push("模式：" + X.MODES[mode].name);
         log.push("起始：抽卡 " + s0.stats + " 段 · 记录 " + s0.hist + " 条 · 图鉴 " + s0.codex + " 条");
         log.push("结束：抽卡 " + store.stats.summons + " 段 · 记录 " + store.history.length + " 条 · 图鉴 " + codexCount() + " 条");
         log.push("净增：抽卡 " + (store.stats.summons - s0.stats) + " 段（应为 " + people * 5 + "）· 记录 " + (store.history.length - s0.hist) +

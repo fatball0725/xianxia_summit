@@ -427,6 +427,40 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
 .avcell b{font-size:12.5px;color:var(--ink);}
 .avcell small{font-size:11px;color:var(--ink-2);text-align:center;line-height:1.5;}
 
+/* ================= 模式切换 ================= */
+.modebar{display:flex;gap:0;border:2px solid var(--beige-lo);background:rgba(231,218,187,.06);}
+.modebtn{
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 16px;
+  font-size:14px;letter-spacing:.1em;color:#9b8a6b;border-right:2px solid var(--beige-lo);
+}
+.modebtn:last-child{border-right:0;}
+.modebtn small{font-size:10.5px;letter-spacing:.04em;opacity:.8;}
+.modebtn:hover{color:var(--beige-hi);background:rgba(231,218,187,.1);}
+.modebtn.is-on{
+  color:var(--ink);background:var(--beige);
+  box-shadow:inset 2px 2px 0 var(--beige-hi),inset -2px -2px 0 var(--beige-lo);
+}
+.card-mode{
+  display:inline-block;margin-left:8px;padding:0 6px;font-size:11px;letter-spacing:.12em;
+  border:2px solid var(--gold-dim);color:var(--gold-dim);vertical-align:2px;
+}
+.eggblock{
+  margin:10px 0 0;padding:10px 12px;border:2px solid var(--accent);
+  background:repeating-linear-gradient(45deg,rgba(168,73,43,.12) 0 6px,rgba(168,73,43,.05) 6px 12px);
+}
+.eggblock b{color:var(--accent);letter-spacing:.14em;font-size:12px;}
+.eggblock p{margin:4px 0 0;font-size:13.5px;color:var(--ink);line-height:1.8;}
+
+.rtag{
+  display:inline-block;margin-right:7px;padding:0 7px;font-size:12px;letter-spacing:.1em;
+  border:2px solid var(--ink-2);background:var(--beige-hi);color:var(--ink-2);
+}
+.rtag.k-甜{border-color:var(--jade);color:var(--jade);}
+.rtag.k-虐{border-color:var(--accent);color:var(--accent);}
+.rtag.k-守{border-color:var(--gold-dim);color:var(--gold-dim);}
+.rtag.k-憾{border-color:var(--ink-3);color:var(--ink-3);}
+.roles{color:var(--accent);letter-spacing:.1em;}
+
 /* ================= 响应式 ================= */
 @media (max-width:720px){
   .topbar{
@@ -455,6 +489,18 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
   .seg{height:13px;}
   .dim-v{flex:0 0 24px;font-size:14.5px;}
   .peak-line{font-size:14.5px;}
+
+  /* ---- 情缘/道侣区：手机上把「像素小人 + 文字」竖排 ----
+     横排时小人占住大部分宽度，文字列被挤到 75px，整段会横向溢出（实测最多 62px）。 */
+  .partner{flex-direction:column;align-items:stretch;}
+  .partner .kvs{flex:0 0 auto;width:100%;min-width:0;}
+  .partner .sprite-box{align-self:center;}
+  .sprite-cv{max-width:100%;height:auto;}
+  .kvs,.kv{min-width:0;}
+  .kv{grid-template-columns:58px 1fr;gap:7px;}
+  .kv-v,.roles{overflow-wrap:anywhere;}
+  /* 兜底：手机上任何长串都能断行，不再撑破卡片 */
+  .card{overflow-wrap:anywhere;}
 
   /* ---- 手机上整体加一档字号、行高略收，减轻"密"的感觉 ---- */
   .card-origin,.card-meta,.fate-v,.term li,.entry-body p,.card-foot p{font-size:14.5px;line-height:1.85;}

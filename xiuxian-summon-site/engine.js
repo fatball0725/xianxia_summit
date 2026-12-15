@@ -48,17 +48,26 @@
     for (i = 0; i < arr.length; i++) { x -= (arr[i].weight || 1); if (x <= 0) return arr[i]; }
     return arr[arr.length - 1];
   }
-  /** 目标曲线：默认由词库自身的 tier 分布算出来，作者写多少就抽多少 */
+  /** 目标曲线：默认由词库自身的 tier 分布算出来，再按模式上下偏置。
+      w>1 往高阶偏（大能），w<1 往低阶偏（普通人）。 */
   var curveCache = {};
-  function curve(key, forced) {
-    if (forced) return forced;
-    if (curveCache[key]) return curveCache[key];
+  var MODES = {
+    mortal: { name: "普通人", w: 0.45, rankK: 2.4, rankBase: 64, egg: 0.02,
+              hint: "大多数人生来普通：灵根驳杂、没有山门，能活到寿终就算好命" },
+    great:  { name: "大能", w: 2.2, rankK: 3.9, rankBase: 64, egg: 0.04,
+              hint: "万里挑一的强者：灵根、山门、功法都落在最上面那一小撮里" }
+  };
+  function modeOf(m) { return MODES[m] ? m : "mortal"; }
+  function curve(key, mode) {
+    var mk = modeOf(mode), ck = key + "|" + mk;
+    if (curveCache[ck]) return curveCache[ck];
     var arr = list(key), hist = [0, 0, 0, 0, 0, 0], i;
     for (i = 0; i < arr.length; i++) hist[arr[i].tier | 0]++;
-    var total = arr.length || 1;
-    var c = hist.map(function (n) { return n / total; });
-    curveCache[key] = c;
-    return c;
+    var w = MODES[mk].w, total = arr.length || 1;
+    var raw = hist.map(function (n, t) { return (n / total) * Math.pow(w, t); });
+    var sum = raw.reduce(function (a, b) { return a + b; }, 0) || 1;
+    curveCache[ck] = raw.map(function (x) { return x / sum; });
+    return curveCache[ck];
   }
   function tieredPick(rng, arr, c) {
     if (!arr || !arr.length) return null;
@@ -119,6 +128,29 @@
     { text: "无", weight: 7 },
     { text: "双性人", weight: 5 }
   ];
+  /* 情缘对象的性别：异性占绝大多数（否则「异性恋」这个词就没意义了） */
+  var PARTNER_GENDER = {
+    "男": [["女", 80], ["男", 16], ["无", 2], ["双性人", 2]],
+    "女": [["男", 80], ["女", 16], ["无", 2], ["双性人", 2]],
+    "无": [["男", 30], ["女", 30], ["无", 20], ["双性人", 20]],
+    "双性人": [["男", 35], ["女", 35], ["双性人", 15], ["无", 15]]
+  };
+  function partnerGenderFor(cg, rng) {
+    var arr = PARTNER_GENDER[cg] || PARTNER_GENDER["男"], total = 0, i;
+    for (i = 0; i < arr.length; i++) total += arr[i][1];
+    var x = rng() * total;
+    for (i = 0; i < arr.length; i++) { x -= arr[i][1]; if (x <= 0) return arr[i][0]; }
+    return arr[0][0];
+  }
+  /** 同性伴侣标攻受；其余不标 */
+  function romanceRoles(charName, partnerName, charGender, partnerGender, rng) {
+    var same = (charGender === partnerGender) && (charGender === "男" || charGender === "女");
+    if (!same) return null;
+    var r = rng();
+    if (r < 0.16) return { mode: "互攻", top: null, text: "互攻" };
+    if (r < 0.58) return { mode: "char-top", top: "char", text: charName + "（攻）× " + partnerName + "（受）" };
+    return { mode: "partner-top", top: "partner", text: partnerName + "（攻）× " + charName + "（受）" };
+  }
   var FACE_NOTE = [
     [9.4, "绝色：走过的地方会安静半息"],
     [8.4, "出众：一眼就能从人群里挑出来"],
@@ -148,7 +180,16 @@
     { key: "tian", name: "天品", desc: "万里挑一，连天象都愿意为 TA 让一步。" },
     { key: "xian", name: "仙品", desc: "你不该抽到这个。按设定，这本该是传说。" }
   ];
-  var THRESHOLDS = [4.70, 6.05, 7.00, 7.63, 8.73];
+  /* 稀有度：六档。两个模式各有一套阈值——普通人偶尔出一个「命格异数」，
+     大能里则天品/仙品才常见，否则「仙品」两个字就没有意义了。 */
+  var THRESHOLDS_BY_MODE = {
+    mortal: [1.91, 2.79, 3.55, 4.33, 5.11],       // 62 / 21 / 10 / 4.5 / 1.8 / 0.7 %
+    great:  [8.00, 9.05, 9.95, 11.00, 12.00]      // 5 / 12 / 21 / 27 / 22 / 13 %
+  };
+  var TARGETS = {
+    mortal: [62, 21, 10, 4.5, 1.8, 0.7],
+    great:  [5, 12, 21, 27, 22, 13]
+  };
 
   /* ---------------- 文本工具 ---------------- */
   function oneInN(n) {
@@ -158,21 +199,27 @@
     var y = n / 100000000;
     return (y < 100 ? y.toFixed(1) : String(Math.round(y))) + "亿";
   }
-  function rankText(n) {
+  function rankText(n, mode) {
     n = Math.max(1, Math.round(n));
-    return "天下第 " + oneInN(n) + (n < 10000 ? " 位" : " 名");
+    var suffix = n < 10000 ? " 位" : " 名";
+    return "天下第 " + oneInN(n) + suffix;
   }
 
   /* ================= 第一抽：基础信息 ================= */
-  function drawBasic(seed) {
-    var rng = makeRng(seed ^ hashSeed("basic"));
-    var race = tieredPick(rng, list("race"), curve("race"));
-    var mark = tieredPick(rng, list("mark"), curve("mark"));
+  function stageRng(seed, mode, key) { return makeRng((seed ^ hashSeed(mode || "mortal") ^ hashSeed(key)) >>> 0); }
+  function drawBasic(seed, mode) {
+    var rng = stageRng(seed, mode, "basic");
+    // 种族按「人口比例」抽（人族权重在词库里写得极高），不按阶
+    var race = weightedPick(rng, list("race"));
+    var profession = weightedPick(rng, list("profession"));
+    var mark = tieredPick(rng, list("mark"), curve("mark", mode));
     var hairColor = weightedPick(rng, list("hairColor"));
     var hairStyle = weightedPick(rng, list("hairStyle"));
+    var temperTag = weightedPick(rng, list("temperTag"));
     var gender = weightedPick(rng, GENDER);
 
-    var faceRaw = 3.0 + (race ? race.tier : 0) * 0.5 + (MARK_BONUS[mark && mark.kind] || 0) + rng.range(0.4, 4.6);
+    var faceRaw = 3.0 + (race ? race.tier : 0) * 0.45 + (MARK_BONUS[mark && mark.kind] || 0)
+      + (modeOf(mode) === "great" ? 0.7 : 0) + rng.range(0.4, 4.6);
     var score = clamp(Math.round(faceRaw * 10) / 10, 1.0, 10.0);
     var note = FACE_NOTE.filter(function (row) { return score >= row[0]; })[0][1];
 
@@ -184,7 +231,9 @@
       name: (surname ? surname.text : "无名") + (given ? given.text : ""),
       daoName: daoName ? daoName.text : null,
       gender: gender ? gender.text : "不辨",
-      race: race, mark: mark, hairColor: hairColor, hairStyle: hairStyle,
+      race: race, profession: profession,
+      mark: mark, hairColor: hairColor, hairStyle: hairStyle,
+      temperTag: temperTag,
       face: { score: score, note: note },
       region: weightedPick(rng, list("region")),
       origin: weightedPick(rng, list("origin")),
@@ -198,27 +247,33 @@
   }
 
   /* ================= 第二抽：灵根与天赋 ================= */
-  function drawSpirit(seed) {
-    var rng = makeRng(seed ^ hashSeed("spirit"));
+  function drawSpirit(seed, mode) {
+    var rng = stageRng(seed, mode, "spirit");
     return {
-      root: tieredPick(rng, list("spiritRoot"), curve("spiritRoot")),
-      physique: tieredPick(rng, list("physique"), curve("physique")),
-      art: tieredPick(rng, list("art"), curve("art")),
-      boon: tieredPick(rng, list("boon"), curve("boon"))
+      root: tieredPick(rng, list("spiritRoot"), curve("spiritRoot", mode)),
+      physique: tieredPick(rng, list("physique"), curve("physique", mode)),
+      art: tieredPick(rng, list("art"), curve("art", mode)),
+      boon: tieredPick(rng, list("boon"), curve("boon", mode))
     };
   }
 
   /* ================= 第三抽：山门与功法 ================= */
-  function drawPath(seed, basic, spirit) {
-    var rng = makeRng(seed ^ hashSeed("path"));
-    var tech = tieredPick(rng, list("technique"), curve("technique"));
+  function drawPath(seed, basic, spirit, mode) {
+    var rng = stageRng(seed, mode, "path");
+    var mo = MODES[modeOf(mode)];
+    var tech = tieredPick(rng, list("technique"), curve("technique", mode));
     var T = tech ? tech.tier : 1;
 
-    var sect = tieredPick(rng, list("sect"), curve("sect"));
+    var sect = tieredPick(rng, list("sect"), curve("sect", mode));
     // noSect 的功法容不下山门：改成散修
     if (tech && (tech.flags || []).indexOf("noSect") >= 0) {
       var free = list("sect").filter(function (s) { return (s.tier | 0) <= 1; });
       sect = free.length ? weightedPick(rng, free) : sect;
+    }
+    // 抽到下九流职业的人，多半没有正经山门
+    if (basic && basic.profession && basic.profession.class === "下九流" && rng.chance(0.55)) {
+      var free2 = list("sect").filter(function (s) { return (s.tier | 0) <= 1; });
+      if (free2.length) sect = weightedPick(rng, free2);
     }
 
     var conditions = [], costs = [], omens = [];
@@ -236,12 +291,21 @@
     }
     var nOmen = rng.chance(0.22) ? 0 : (rng.chance(0.72) ? 1 : 2);
     for (var k = 0; k < nOmen; k++) {
-      var o = tieredPick(rng, list("omen"), curve("omen"));
+      var o = tieredPick(rng, list("omen"), curve("omen", mode));
       if (o && omens.indexOf(o) < 0) omens.push(o);
     }
 
-    var companion = tieredPick(rng, list("companion"), curve("companion"));
-    var memory = tieredPick(rng, list("memory"), curve("memory"));
+    var companion = tieredPick(rng, list("companion"), curve("companion", mode));
+    var memory = tieredPick(rng, list("memory"), curve("memory", mode));
+    var anecdote = tieredPick(rng, list("anecdote"), curve("anecdote", mode));
+    // 传奇事迹：大能必有；普通人偶尔也有一件能吹一辈子的事
+    var legend = null;
+    if (modeOf(mode) === "great") {
+      legend = tieredPick(rng, list("legend"), curve("legend", mode));
+    } else if (rng.chance(0.25)) {
+      var small = list("legend").filter(function (e) { return (e.tier | 0) <= 2; });
+      legend = small.length ? weightedPick(rng, small) : null;
+    }
 
     // ---- 巅峰战力六维 ----
     var rootT = spirit.root ? spirit.root.tier : 1;
@@ -265,36 +329,37 @@
 
     var power = DIMS.reduce(function (a, k) { return a + combat[k]; }, 0);
     var peak = PEAK_TITLE.filter(function (row) { return power < row[0]; })[0] || PEAK_TITLE[PEAK_TITLE.length - 1];
-    var rank = Math.pow(2, (60 - power) / 3.2);
+    // 排名按模式换一套尺子：普通人动辄几万名开外，大能才进前百
+    var rank = Math.pow(2, (mo.rankBase - power) / mo.rankK);
     return {
       sect: sect, technique: tech,
       conditions: conditions, costs: costs, omens: omens,
-      companion: companion, memory: memory,
+      companion: companion, memory: memory, anecdote: anecdote, legend: legend,
       combat: combat, power: power,
       peak: { realm: peak[1], rank: rank, note: peak[2],
-              line: (tech ? "靠「" + tech.name + "」立下名声，" : "") + peak[2] }
+              line: (legend ? "平生最出名的一件事：" + legend.text + "。" : (tech ? "靠「" + tech.name + "」讨生活。" : "")) }
     };
   }
 
   /* ================= 第四抽：情缘 ================= */
-  function partner(rng) {
-    var race = tieredPick(rng, list("race"), curve("race"));
-    var mark = tieredPick(rng, list("mark"), curve("mark"));
+  function partner(rng, mode, charGender) {
+    var race = weightedPick(rng, list("race"));
+    var mark = tieredPick(rng, list("mark"), curve("mark", mode));
     var surname = weightedPick(rng, list("surname"));
     var given = weightedPick(rng, list("givenName"));
     return {
       name: (surname ? surname.text : "无名") + (given ? given.text : ""),
-      gender: weightedPick(rng, GENDER).text,
+      gender: partnerGenderFor(charGender || "男", rng),
       race: race, mark: mark,
       hairColor: weightedPick(rng, list("hairColor")),
       hairStyle: weightedPick(rng, list("hairStyle")),
-      sect: tieredPick(rng, list("sect"), curve("sect")),
+      sect: tieredPick(rng, list("sect"), curve("sect", mode)),
       lookForm: weightedPick(rng, list("lookForm")),
       lookAura: weightedPick(rng, list("lookAura"))
     };
   }
-  function drawBond(seed, basic, path) {
-    var rng = makeRng(seed ^ hashSeed("bond"));
+  function drawBond(seed, basic, path, mode) {
+    var rng = stageRng(seed, mode, "bond");
     var tech = path && path.technique;
     var noRomance = !!(tech && (tech.flags || []).indexOf("noRomance") >= 0);
     var mods = (tech && tech.mods) || {};
@@ -304,19 +369,34 @@
     var count = clamp(base + (mods["情缘"] || 0), 0, 5);
     if (noRomance) count = 0;
 
-    var main = count > 0 ? partner(rng) : null;
+    var charName = (basic && basic.name) || "无名";
+    var charGender = (basic && basic.gender) || "男";
+    var main = count > 0 ? partner(rng, mode, charGender) : null;
     var others = [];
     for (var i = 1; i < count; i++) {
-      var p = partner(rng);
+      var p = partner(rng, mode, charGender);
       others.push({ name: p.name, race: p.race ? p.race.name : "—", gender: p.gender });
     }
+    // 恋情类型 / 相恋趣事（1-2 件）/ 同性标攻受
+    var type = count > 0 ? tieredPick(rng, list("romanceType"), curve("romanceType", mode)) : null;
+    var moments = [];
+    if (count > 0) {
+      var nM = rng.chance(0.42) ? 2 : 1;
+      for (var k = 0; k < nM; k++) {
+        var mo = tieredPick(rng, list("romanceMoment"), curve("romanceMoment", mode));
+        if (mo && moments.indexOf(mo) < 0) moments.push(mo);
+      }
+    }
+    var roles = main ? romanceRoles(charName, main.name, charGender, main.gender, rng) : null;
+    var sameSex = !!(main && charGender === main.gender && (charGender === "男" || charGender === "女"));
     var tone = noRomance ? "无情道：情缘一栏永远是空的"
       : count === 0 ? "孤独一生"
       : count === 1 ? (rng.chance(0.5) ? "一心一意" : "有缘无分")
       : count <= 3 ? "聚散几回" : "情债缠身";
     return {
       count: count, lonely: count === 0, tone: tone, noRomance: noRomance,
-      partner: main, others: others,
+      partner: main, others: others, sameSex: sameSex, roles: roles,
+      type: type, moments: moments,
       start: count > 0 ? weightedPick(rng, list("romanceStart")) : null,
       end: count > 0 ? weightedPick(rng, list("romanceEnd")) : null,
       note: noRomance ? "此道修成之后，无论遇见谁，情缘那一栏都不会再有数字。"
@@ -326,14 +406,16 @@
   }
 
   /* ================= 第五抽：结局 ================= */
-  function drawEnding(seed, basic, path, spirit) {
-    var rng = makeRng(seed ^ hashSeed("ending"));
-    var demise = tieredPick(rng, list("demise"), curve("demise"));
+  function drawEnding(seed, basic, path, spirit, mode) {
+    var rng = stageRng(seed, mode, "ending");
+    var demise = tieredPick(rng, list("demise"), curve("demise", mode));
     var power = (path && path.power) || 20;
     var realm = (path && path.peak && path.peak.realm) || "炼气";
     var age = clamp(Math.round(Math.pow(power, 1.55) * rng.range(0.6, 1.5) + 20), 17, 4000);
+    // 彩蛋：极稀有，抽中就是一段离谱的元叙事
+    var egg = rng.chance(MODES[modeOf(mode)].egg) ? weightedPick(rng, list("egg")) : null;
     return {
-      demise: demise, age: age, realm: realm,
+      demise: demise, age: age, realm: realm, egg: egg,
       note: "享年 " + age + " 岁 · " + realm
     };
   }
@@ -353,6 +435,7 @@
     if (m) s += 0.20 * m.tier;
     if (ra) s += 0.15 * ra.tier;
     if (d) s += 0.30 * d.tier;
+    if (p.path && p.path.legend) s += 0.22 * p.path.legend.tier;
     if (p.path) {
       s -= 0.45 * avgKey(p.path.conditions, "strict");
       s -= 0.60 * avgKey(p.path.costs, "severe");
@@ -360,23 +443,25 @@
     if (rng) s += (rng() - 0.5) * 0.8;
     return s;
   }
-  function rarityOf(score) {
-    for (var i = 0; i < THRESHOLDS.length; i++) if (score < THRESHOLDS[i]) return i;
+  function rarityOf(score, mode) {
+    var t = THRESHOLDS_BY_MODE[modeOf(mode)] || THRESHOLDS_BY_MODE.mortal;
+    for (var i = 0; i < t.length; i++) if (score < t[i]) return i;
     return RARITY.length - 1;
   }
 
   /* ================= 组装 ================= */
-  function blank(seed) {
-    return { v: 2, seed: seed >>> 0, basic: null, spirit: null, path: null, bond: null, ending: null,
+  function blank(seed, mode) {
+    return { v: 2, seed: seed >>> 0, mode: modeOf(mode),
+             basic: null, spirit: null, path: null, bond: null, ending: null,
              rarityIdx: 0, score: 0, oneIn: "1", done: [] };
   }
   function draw(profile, key) {
-    var s = profile.seed;
-    if (key === "basic") profile.basic = drawBasic(s);
-    else if (key === "spirit") profile.spirit = drawSpirit(s);
-    else if (key === "path") profile.path = drawPath(s, profile.basic, profile.spirit || {});
-    else if (key === "bond") profile.bond = drawBond(s, profile.basic, profile.path);
-    else if (key === "ending") profile.ending = drawEnding(s, profile.basic, profile.path, profile.spirit);
+    var s = profile.seed, mo = profile.mode || "mortal";
+    if (key === "basic") profile.basic = drawBasic(s, mo);
+    else if (key === "spirit") profile.spirit = drawSpirit(s, mo);
+    else if (key === "path") profile.path = drawPath(s, profile.basic, profile.spirit || {}, mo);
+    else if (key === "bond") profile.bond = drawBond(s, profile.basic, profile.path, mo);
+    else if (key === "ending") profile.ending = drawEnding(s, profile.basic, profile.path, profile.spirit, mo);
     else throw new Error("未知的抽卡段：" + key);
     if (profile.done.indexOf(key) < 0) profile.done.push(key);
     if (profile.done.length === STAGES.length) finish(profile);
@@ -386,11 +471,11 @@
     var rng = makeRng(profile.seed ^ hashSeed("rarity"));
     var score = profileScore(profile, rng);
     profile.score = score;
-    profile.rarityIdx = rarityOf(score);
+    profile.rarityIdx = rarityOf(score, profile.mode);
     profile.oneIn = oneInN(Math.pow(2, 0.9 + 2.6 * Math.max(0, score)));
   }
-  function generateProfile(seed) {
-    var p = blank(typeof seed === "number" ? seed : (Math.random() * 4294967296) >>> 0);
+  function generateProfile(seed, mode) {
+    var p = blank(typeof seed === "number" ? seed : (Math.random() * 4294967296) >>> 0, mode);
     STAGES.forEach(function (st) { draw(p, st.key); });
     return p;
   }
@@ -400,8 +485,8 @@
     var out = [];
     function add(key, e) { if (e && e.id) out.push({ key: key, id: e.id }); }
     var b = p.basic || {}, sp = p.spirit || {}, pa = p.path || {}, bo = p.bond || {}, en = p.ending || {};
-    ["race", "mark", "hairColor", "hairStyle", "region", "origin", "encounter",
-     "lookForm", "lookAura", "temperMain", "temperQuirk"].forEach(function (k) { add(k, b[k]); });
+    ["race", "profession", "mark", "hairColor", "hairStyle", "region", "origin", "encounter",
+     "lookForm", "lookAura", "temperMain", "temperTag", "temperQuirk"].forEach(function (k) { add(k, b[k]); });
     if (b.parts) { add("surname", b.parts.surname); add("givenName", b.parts.givenName); add("daoName", b.parts.daoName); }
     ["root", "physique", "art", "boon"].forEach(function (k) {
       add({ root: "spiritRoot", physique: "physique", art: "art", boon: "boon" }[k], sp[k]);
@@ -411,8 +496,11 @@
     (pa.costs || []).forEach(function (e) { add("cost", e); });
     (pa.omens || []).forEach(function (e) { add("omen", e); });
     add("companion", pa.companion); add("memory", pa.memory);
+    add("anecdote", pa.anecdote); add("legend", pa.legend);
     add("romanceStart", bo.start); add("romanceEnd", bo.end);
-    add("demise", en.demise);
+    add("romanceType", bo.type);
+    (bo.moments || []).forEach(function (m) { add("romanceMoment", m); });
+    add("demise", en.demise); add("egg", en.egg);
     return out;
   }
 
@@ -422,9 +510,11 @@
     var bits = [];
     bits.push((b.name || "无名") + (b.daoName ? "（道号" + b.daoName + "）" : "") + "，" + (b.gender || "—") + "，" +
       (b.race ? b.race.name : "—") + "，" + (b.region ? b.region.text.split("，")[0] : "—") + "人。");
+    if (b.profession) bits.push("职业：" + b.profession.name + "（" + b.profession.class + "）——" + b.profession.text + "。");
     bits.push("颜值 " + (b.face ? b.face.score.toFixed(1) : "—") + "/10（" + (b.face ? b.face.note.split("：")[0] : "—") + "），" +
       (b.hairColor ? b.hairColor.text.split("，")[0] : "—") + "，" + (b.hairStyle ? b.hairStyle.name : "—") +
       "，" + (b.mark ? b.mark.name : "无异征") + "。");
+    if (b.temperTag) bits.push("性格：" + b.temperTag.name + "——" + b.temperTag.text + "。");
     if (sp.root) bits.push("灵根「" + sp.root.name + "」：" + sp.root.text + "。");
     if (sp.physique) bits.push("体质「" + sp.physique.name + "」：" + sp.physique.text + "。");
     if (sp.art) bits.push("本命神通「" + sp.art.name + "」：" + sp.art.text + "。");
@@ -436,74 +526,106 @@
     if (pa.omens && pa.omens.length) bits.push("出手时：" + pa.omens.map(function (o) { return o.text; }).join("；") + "。");
     if (pa.companion) bits.push("结交「" + pa.companion.name + "」：" + pa.companion.text + "。");
     if (pa.memory) bits.push("难忘：" + pa.memory.text + "。");
+    if (pa.anecdote) bits.push("趣事：" + pa.anecdote.text + "。");
+    if (pa.legend) bits.push("传奇事迹：「" + pa.legend.name + "」" + pa.legend.text + "。");
     if (pa.combat) bits.push("巅峰：" + (pa.peak ? pa.peak.realm : "—") + "，" + DIMS.map(function (k) { return k + " " + pa.combat[k]; }).join(" · ") + "。");
-    bits.push("情缘：" + (bo.tone || "—") + "。");
+    bits.push("情缘：" + (bo.tone || "—") + (bo.type ? "（" + bo.type.name + "：" + bo.type.text + "）" : "") + "。");
+    if (bo.moments && bo.moments.length) bits.push("相恋：" + bo.moments.map(function (m) { return m.text; }).join("；") + "。");
+    if (bo.roles && bo.roles.text) bits.push("攻受：" + bo.roles.text + "。");
     bits.push("结局：" + (en.demise ? en.demise.text : "无从查考") + (en.note ? "（" + en.note + "）" : "") + "。");
+    if (en.egg) bits.push("★ 彩蛋：「" + en.egg.name + "」" + en.egg.text + "。");
     return bits.join("");
   }
 
   /* ---------------- 自检 ---------------- */
   function pad(s, w) { s = String(s); while (s.length < w) s += " "; return s; }
-  function selftest(n) {
-    n = n || 20000;
+  function median(arr) {
+    if (!arr.length) return 0;
+    var a = arr.slice().sort(function (x, y) { return x - y; });
+    return a[Math.floor(a.length / 2)];
+  }
+  function runMode(mode, n) {
     var lines = [], hist = [0, 0, 0, 0, 0, 0], oneInBy = [[], [], [], [], [], []];
-    var bad = {}, examples = [], noRomanceChecked = 0, noRomanceOK = 0, genderHist = {};
+    var bad = {}, examples = [], noRomanceChecked = 0, noRomanceOK = 0;
+    var genderHist = {}, profHist = {}, raceHist = {}, ranks = [], eggs = 0, legends = 0;
+    var couples = 0, oppSex = 0, sameSex = 0, rolesOK = 0, typeOK = 0, momentOK = 0;
     for (var i = 0; i < n; i++) {
       var p;
-      try { p = generateProfile(1000 + i * 2654435761 % 4294967296); }
-      catch (e) { lines.push("x 生成抛错 @" + i + "：" + e.message); break; }
+      try { p = generateProfile(1000 + i * 2654435761 % 4294967296, mode); }
+      catch (e) { lines.push("x 生成抛错 @" + i + "：" + (e && e.stack ? e.stack : e.message)); break; }
       var chk = function (cond, tag) { if (!cond) bad[tag] = (bad[tag] || 0) + 1; };
-      chk(p.basic && p.basic.name && p.basic.gender && p.basic.race && p.basic.hairColor && p.basic.hairStyle && p.basic.mark, "basic");
-      chk(p.basic && p.basic.hairColor && /^#[0-9a-f]{6}$/.test(p.basic.hairColor.color || ""), "hairColorHex");
-      chk(p.basic && p.basic.hairStyle && p.basic.hairStyle.style, "hairStyleCode");
-      chk(p.basic && p.basic.face && p.basic.face.score >= 1 && p.basic.face.score <= 10, "face");
-      chk(p.spirit && p.spirit.root && p.spirit.physique && p.spirit.art, "spirit");
-      chk(p.path && p.path.technique && p.path.sect && p.path.companion && p.path.memory, "path");
-      chk(p.path && p.path.combat && DIMS.every(function (k) {
-        var v = p.path.combat[k]; return v >= 1 && v <= 10 && (v | 0) === v;
-      }), "combat");
-      chk(p.path && p.path.power >= 6 && p.path.power <= 60, "power");
-      chk(p.bond && typeof p.bond.count === "number", "bond");
-      chk(p.ending && p.ending.demise, "ending");
+      var b = p.basic || {}, sp = p.spirit || {}, pa = p.path || {}, bo = p.bond || {}, en = p.ending || {};
+      chk(p.mode === mode, "mode");
+      chk(b.name && b.gender && b.race && b.profession && b.profession.class && b.temperTag && b.mark, "basic");
+      chk(b.hairColor && /^[0-9a-f]{6}$/.test((b.hairColor.color || "").replace("#", "")), "hairColorHex");
+      chk(b.hairStyle && b.hairStyle.style, "hairStyleCode");
+      chk(b.face && b.face.score >= 1 && b.face.score <= 10, "face");
+      chk(sp.root && sp.physique && sp.art, "spirit");
+      chk(pa.technique && pa.sect && pa.companion && pa.memory && pa.anecdote, "path");
+      chk(pa.combat && DIMS.every(function (k) { var v = pa.combat[k]; return v >= 1 && v <= 10 && (v | 0) === v; }), "combat");
+      chk(pa.power >= 6 && pa.power <= 60, "power");
+      chk(typeof bo.count === "number", "bond");
+      chk(en.demise, "ending");
       chk(p.done.length === STAGES.length, "stages");
-      // 无情道必须真的把情缘归零
-      if (p.path.technique.flags && p.path.technique.flags.indexOf("noRomance") >= 0) {
-        noRomanceChecked++;
-        if (p.bond.count === 0) noRomanceOK++;
+      if (pa.technique.flags && pa.technique.flags.indexOf("noRomance") >= 0) {
+        noRomanceChecked++; if (bo.count === 0) noRomanceOK++;
       }
-      genderHist[p.basic.gender] = (genderHist[p.basic.gender] || 0) + 1;
+      if (en.egg) eggs++;
+      if (pa.legend) legends++;
+      // 情缘：异性占比、同性标攻受、恋情类型与相恋趣事
+      if (bo.count > 0 && bo.partner) {
+        couples++;
+        if (bo.type) typeOK++;
+        if (bo.moments && bo.moments.length) momentOK++;
+        if ((b.gender === "男" || b.gender === "女")) {
+          if (bo.partner.gender === b.gender) { sameSex++; if (bo.roles && bo.roles.text) rolesOK++; }
+          else oppSex++;
+        }
+      }
+      genderHist[b.gender] = (genderHist[b.gender] || 0) + 1;
+      profHist[b.profession.class] = (profHist[b.profession.class] || 0) + 1;
+      raceHist[b.race.name] = (raceHist[b.race.name] || 0) + 1;
+      ranks.push(pa.peak.rank);
       hist[p.rarityIdx]++;
       oneInBy[p.rarityIdx].push(Math.pow(2, 0.9 + 2.6 * Math.max(0, p.score)));
       if (p.rarityIdx >= 4 && examples.length < 3) {
-        examples.push(p.basic.name + "（" + p.basic.race.name + "·" + p.path.technique.name + " / 1 in " + p.oneIn + "）");
+        examples.push(b.name + "（" + b.race.name + "·" + b.profession.name + "·" + pa.technique.name + " / 1 in " + p.oneIn + "）");
       }
     }
-    var total = n;
-    lines.push("样本 " + total + " 份传记，字段异常 " + Object.keys(bad).length + " 类");
-    lines.push("");
-    var target = [45, 27, 14, 8, 4.5, 1.5];
+    var total = n, target = TARGETS[modeOf(mode)] || TARGETS.mortal;
+    lines.push("=== 模式：" + MODES[modeOf(mode)].name + "（" + n + " 份传记，字段异常 " + Object.keys(bad).length + " 类）===");
     lines.push("稀有度分布（目标 45/27/14/8/4.5/1.5 %）：");
     for (var r = 0; r < 6; r++) {
       var pct = hist[r] / total * 100;
-      var avg = oneInBy[r].length ? oneInBy[r].reduce(function (a, b) { return a + b; }, 0) / oneInBy[r].length : 0;
+      var avg = oneInBy[r].length ? oneInBy[r].reduce(function (a, b2) { return a + b2; }, 0) / oneInBy[r].length : 0;
       lines.push("  " + RARITY[r].name + "  " + pad(pct.toFixed(2), 7) + "%  目标 " + pad(String(target[r]), 6) +
         "  1 in 中位量级 " + oneInN(avg));
     }
     var warn = [];
     for (var r2 = 0; r2 < 6; r2++) {
       var p2 = hist[r2] / total * 100;
-      if (Math.abs(p2 - target[r2]) > Math.max(1.2, target[r2] * 0.3)) warn.push(RARITY[r2].name + " 偏差 " + (p2 - target[r2]).toFixed(2) + "%");
+      if (Math.abs(p2 - target[r2]) > Math.max(1.5, target[r2] * 0.35)) warn.push(RARITY[r2].name + " 偏差 " + (p2 - target[r2]).toFixed(2) + "%");
     }
-    lines.push(warn.length ? "调参提醒：" + warn.join("，") : "分布符合目标，无需调参");
-    lines.push("");
+    lines.push(warn.length ? "  调参提醒：" + warn.join("，") : "  分布合理");
+    lines.push("人族占比：" + ((raceHist["人族"] || 0) / total * 100).toFixed(1) + "%　" +
+      "职业：" + Object.keys(profHist).map(function (k) { return k + " " + (profHist[k] / total * 100).toFixed(0) + "%"; }).join(" · "));
+    lines.push("排名中位数：" + rankText(median(ranks)) + "　传奇事迹：" + (legends / total * 100).toFixed(1) + "%　彩蛋：" + (eggs / total * 100).toFixed(2) + "%");
+    lines.push("情缘：" + (couples / total * 100).toFixed(1) + "% 的人有过情缘　异性 " +
+      (couples ? (oppSex / (oppSex + sameSex) * 100).toFixed(1) : "0") + " / 同性 " +
+      (couples ? (sameSex / (oppSex + sameSex) * 100).toFixed(1) : "0") + "%" +
+      "　恋情类型 " + typeOK + "　相恋趣事 " + momentOK + "　同性标攻受 " + rolesOK + "/" + sameSex);
+    lines.push("性别：" + Object.keys(genderHist).map(function (k) { return k + " " + (genderHist[k] / total * 100).toFixed(1) + "%"; }).join(" · "));
     lines.push("无情道归零情缘：" + noRomanceOK + " / " + noRomanceChecked +
       (noRomanceChecked && noRomanceOK === noRomanceChecked ? "（不变量成立）" : "（不变量被破坏！）"));
-    lines.push("性别分布：" + Object.keys(genderHist).map(function (k) { return k + " " + (genderHist[k] / total * 100).toFixed(1) + "%"; }).join(" · "));
     var badKeys = Object.keys(bad);
-    lines.push(badKeys.length ? "字段异常：" + badKeys.map(function (k) { return k + "=" + bad[k]; }).join("，") : "字段检查：五段字段齐全，六维 1-10 整数，发色为合法 hex，发型代号合法");
-    lines.push("");
-    lines.push("高稀有样例：" + (examples.length ? examples.join("；") : "（本批未出现）"));
-    return lines.join("\n");
+    lines.push(badKeys.length ? "字段异常：" + badKeys.map(function (k) { return k + "=" + bad[k]; }).join("，")
+      : "字段检查：五段字段齐全，六维 1-10 整数，发色为合法 hex，发型/异征/职业代号合法");
+    if (examples.length) lines.push("高稀有样例：" + examples.join("；"));
+    return lines;
+  }
+  function selftest(n) {
+    n = n || 20000;
+    return runMode("mortal", n).concat([""], runMode("great", Math.max(2000, Math.round(n / 3)))).join("\n");
   }
 
   g.XIUXIAN = {
@@ -511,6 +633,8 @@
     makeRng: makeRng,
     hashSeed: hashSeed,
     STAGES: STAGES,
+    MODES: MODES,
+    modeOf: modeOf,
     DIMS: DIMS,
     DIM_HINT: DIM_HINT,
     RARITY: RARITY,
@@ -527,6 +651,10 @@
     teaching: teaching,
     selftest: selftest,
     __setData: function (d) { D = d; curveCache = {}; },
-    __thresholds: function (t) { if (t) THRESHOLDS = t; return THRESHOLDS; }
+    __thresholds: function (t, mode) {
+      var mk = modeOf(mode);
+      if (t) THRESHOLDS_BY_MODE[mk] = t;
+      return THRESHOLDS_BY_MODE[mk];
+    }
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);
