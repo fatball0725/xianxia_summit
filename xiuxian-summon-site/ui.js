@@ -48,6 +48,16 @@
 
   /* ================= 局部工具 ================= */
   function tierPill(t) { return '<span class="tierpill">' + TIER_LABEL[t | 0] + "</span>"; }
+  var GROWTH_LABEL = { fast: "入门快", slow_start: "前期慢·后期快", steady: "平稳", peak: "全期最强", slow: "修炼最难" };
+  function meleeLabel(m) { return m >= 2 ? "极擅近战" : m === 1 ? "擅近战" : m === 0 ? "近战一般" : m === -1 ? "不擅近战" : "极不擅近战"; }
+  function riskLabel(r) { return ["几乎不暴毙", "偶有风险", "容易暴毙", "极易暴毙"][r] || "偶有风险"; }
+  /** 种族/道途特质的展示：特长标签 + 一行机械说明 */
+  function traitsChips(tr) {
+    if (!tr) return "—";
+    var chips = (tr.tags || []).map(function (t) { return '<span class="tierpill">' + esc(t) + "</span>"; }).join("");
+    return chips + '<span class="traitsub">' + esc(GROWTH_LABEL[tr.growth] || "") + " · " +
+      esc(meleeLabel(tr.melee || 0)) + " · " + esc(riskLabel(tr.risk || 0)) + "</span>";
+  }
   function kv(k, v) { return '<div class="kv"><span class="kv-k">' + k + '</span><span class="kv-v">' + v + "</span></div>"; }
   function entry(tag, name, textHtml, tier) {
     // textHtml 由调用方自己转义；这里直接拼，方便在正文后挂概率标签
@@ -463,6 +473,9 @@
       b.face.score.toFixed(1) + '<small> / 10</small></span><br>' + esc(b.face.note) + "</span></div>");
     html.push(kv("姓名", "<b>" + esc(b.name) + "</b>" + (b.daoName ? "　道号 · " + esc(b.daoName) : "")));
     html.push(kv("种族", esc(b.race ? b.race.name : "—") + (b.race ? tierPill(b.race.tier) : "") + "　" + esc(b.gender)));
+    html.push(kv("种族特质", traitsChips(b.race && b.race.traits)));
+    html.push(kv("道途", b.pathway ? "<b>" + esc(b.pathway.name) + "</b>" + tierPill(b.pathway.tier) + "<br>" +
+      esc(b.pathway.text) + traitsChips(b.pathway.traits) : "—"));
     html.push(kv("职业", b.profession ? "<b>" + esc(b.profession.name) + "</b>　<span class=\"tierpill\">" +
       esc(b.profession.class) + "</span><br>" + esc(b.profession.text) : "—"));
     html.push(kv("发色", esc(b.hairColor ? b.hairColor.text : "—") +
@@ -629,6 +642,9 @@
     h.push("</div>");
 
     h.push('<div class="cblock"><h4>基础</h4><div class="kvs">' +
+      kv("道途", b.pathway ? "<b>" + esc(b.pathway.name) + "</b>" + tierPill(b.pathway.tier) + "：" +
+        esc(b.pathway.text) + traitsChips(b.pathway.traits) : "—") +
+      kv("种族特质", traitsChips(b.race && b.race.traits)) +
       kv("身世", esc(b.origin ? b.origin.text : "—") + '<span class="plus">／</span>' + esc(b.encounter ? b.encounter.text : "—")) +
       kv("外貌", esc(b.lookForm ? b.lookForm.text : "—") + '<span class="plus">／</span>' + esc(b.lookAura ? b.lookAura.text : "—")) +
       kv("性格", esc(b.temperMain ? b.temperMain.text : "—") + '<span class="plus">／</span>' + esc(b.temperQuirk ? b.temperQuirk.text : "—")) +

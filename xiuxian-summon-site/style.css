@@ -461,6 +461,8 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
 .rtag.k-憾{border-color:var(--ink-3);color:var(--ink-3);}
 .roles{color:var(--accent);letter-spacing:.1em;}
 
+.traitsub{display:block;margin-top:5px;font-size:12px;color:var(--ink-3);letter-spacing:.04em;}
+
 /* ================= 响应式 ================= */
 @media (max-width:720px){
   .topbar{

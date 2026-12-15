@@ -161,6 +161,18 @@
     [0.0, "不好形容：有人觉得好看，有人半夜会想起那张脸"]
   ];
   var MARK_BONUS = { odd_eye: 0.7, halo: 1.2, third_eye: 0.8, wing: 0.8, fox_ears: 0.5, beast_ears: 0.2, dragon_horn: 0.4, horn: 0.2, scales: 0.1, tail: 0.1, marks: 0.2, none: 0 };
+  /* 修炼曲线：直接加在「修为」roll 上，决定同一批词条能走多高 */
+  var GROWTH_BONUS = { fast: 0.9, slow_start: -0.7, steady: 0, peak: 1.5, slow: -1.1 };
+  /** 境界修正：同一个战力，不同曲线走到的境界不同（妖族前期慢后期反超，剑修一路最难） */
+  function growthShift(growth, power) {
+    switch (growth) {
+      case "fast": return 1.2;
+      case "slow_start": return power < 40 ? -2.0 : 1.2;
+      case "slow": return -2.5;
+      case "peak": return 2.0;
+      default: return 0;
+    }
+  }
   var PEAK_TITLE = [
     [14, "炼气", "连山门的大门都没能真正推开"],
     [20, "筑基", "在自家山门里算个人物"],
@@ -211,15 +223,22 @@
     var rng = stageRng(seed, mode, "basic");
     // 种族按「人口比例」抽（人族权重在词库里写得极高），不按阶
     var race = weightedPick(rng, list("race"));
+    var rtr = (race && race.traits) || {};
+    // 道途：走哪条道（剑修是其中最特殊的一条）
+    var pathway = weightedPick(rng, list("pathway"));
+    var ptraits = (pathway && pathway.traits) || {};
     var profession = weightedPick(rng, list("profession"));
     var mark = tieredPick(rng, list("mark"), curve("mark", mode));
     var hairColor = weightedPick(rng, list("hairColor"));
     var hairStyle = weightedPick(rng, list("hairStyle"));
-    var temperTag = weightedPick(rng, list("temperTag"));
+    // 性格标签：种族/道途有「大部分是这种性格」的，就大概率顺着来
+    var prefer = [].concat(rtr.temper || [], ptraits.temper || []);
+    var pref = prefer.length ? list("temperTag").filter(function (e) { return prefer.indexOf(e.name) >= 0; }) : [];
+    var temperTag = (pref.length && rng.chance(0.72)) ? weightedPick(rng, pref) : weightedPick(rng, list("temperTag"));
     var gender = weightedPick(rng, GENDER);
 
-    var faceRaw = 3.0 + (race ? race.tier : 0) * 0.45 + (MARK_BONUS[mark && mark.kind] || 0)
-      + (modeOf(mode) === "great" ? 0.7 : 0) + rng.range(0.4, 4.6);
+    var faceRaw = 3.0 + (race ? race.tier : 0) * 0.45 + (rtr.face || 0) + (ptraits.face || 0)
+      + (MARK_BONUS[mark && mark.kind] || 0) + (modeOf(mode) === "great" ? 0.7 : 0) + rng.range(0.4, 4.6);
     var score = clamp(Math.round(faceRaw * 10) / 10, 1.0, 10.0);
     var note = FACE_NOTE.filter(function (row) { return score >= row[0]; })[0][1];
 
@@ -231,7 +250,7 @@
       name: (surname ? surname.text : "无名") + (given ? given.text : ""),
       daoName: daoName ? daoName.text : null,
       gender: gender ? gender.text : "不辨",
-      race: race, profession: profession,
+      race: race, pathway: pathway, profession: profession,
       mark: mark, hairColor: hairColor, hairStyle: hairStyle,
       temperTag: temperTag,
       face: { score: score, note: note },
@@ -261,7 +280,14 @@
   function drawPath(seed, basic, spirit, mode) {
     var rng = stageRng(seed, mode, "path");
     var mo = MODES[modeOf(mode)];
-    var tech = tieredPick(rng, list("technique"), curve("technique", mode));
+    var ptraits = (basic && basic.pathway && basic.pathway.traits) || {};
+    // 道途会锁定功法的门派：剑修只会抽到剑门功法
+    var techPool = list("technique");
+    if (basic && basic.pathway && basic.pathway.school) {
+      var bySchool = techPool.filter(function (e) { return e.school === basic.pathway.school; });
+      if (bySchool.length >= 3) techPool = bySchool;
+    }
+    var tech = tieredPick(rng, techPool, curve("technique", mode));
     var T = tech ? tech.tier : 1;
 
     var sect = tieredPick(rng, list("sect"), curve("sect", mode));
@@ -277,7 +303,7 @@
     }
 
     var conditions = [], costs = [], omens = [];
-    var nCond = clamp(Math.round(T / 1.7 + rng.range(-0.65, 0.85)), 0, 3);
+    var nCond = clamp(Math.round(T / 1.7 + rng.range(-0.65, 0.85)) + (ptraits.growth === "slow" ? 1 : 0), 0, 3);
     var nCost = clamp(Math.round(T / 1.9 + rng.range(-0.7, 0.7)), 0, 3);
     var strictTarget = clamp(Math.round(T * 0.72 + rng.range(-0.2, 1.7)), 0, 5);
     var severeTarget = clamp(Math.round(T * 0.7 + rng.range(-0.3, 1.6)), 0, 5);
@@ -325,10 +351,16 @@
     if (tech && (tech.flags || []).indexOf("noRomance") >= 0) combat["心性"] += 1.4;
     var mods = (tech && tech.mods) || {};
     DIMS.forEach(function (k) { if (mods[k]) combat[k] += mods[k]; });
+    // 种族特质 + 道途特质的六维修正
+    var rtr = (basic && basic.race && basic.race.traits) || {};
+    [rtr, ptraits].forEach(function (tr) {
+      if (tr && tr.dims) DIMS.forEach(function (k) { if (tr.dims[k]) combat[k] += tr.dims[k]; });
+    });
     DIMS.forEach(function (k) { combat[k] = clamp(Math.round(combat[k]), 1, 10); });
 
     var power = DIMS.reduce(function (a, k) { return a + combat[k]; }, 0);
-    var peak = PEAK_TITLE.filter(function (row) { return power < row[0]; })[0] || PEAK_TITLE[PEAK_TITLE.length - 1];
+    var realmPower = power + growthShift(rtr.growth, power) + growthShift(ptraits.growth, power);
+    var peak = PEAK_TITLE.filter(function (row) { return realmPower < row[0]; })[0] || PEAK_TITLE[PEAK_TITLE.length - 1];
     // 排名按模式换一套尺子：普通人动辄几万名开外，大能才进前百
     var rank = Math.pow(2, (mo.rankBase - power) / mo.rankK);
     return {
@@ -367,6 +399,23 @@
     var roll = rng();
     var base = roll < 0.3 ? 0 : (roll < 0.6 ? 1 : (roll < 0.84 ? 2 : (roll < 0.95 ? 3 : 4)));
     var count = clamp(base + (mods["情缘"] || 0), 0, 5);
+    // 道途的情缘倾向：剑修「非无情即风流」，佛修/鬼道 情缘极少
+    var prm = (basic && basic.pathway && basic.pathway.romance) || "normal";
+    var romanceNote = "";
+    if (prm === "extreme") {
+      if (rng.chance(0.5)) {
+        count = 0; noRomance = true;
+        romanceNote = "剑修的老毛病：剑练到极处，情缘那一栏就空了。";
+      } else {
+        count = 3 + rng.int(0, 2);
+        romanceNote = "剑修的老毛病：一身情债，走到哪儿都有人等。";
+      }
+    } else if (prm === "few") {
+      count = Math.min(count, 1);
+      if (count > 0) romanceNote = "这一门讲清心，情缘只留得下一段。";
+    } else if (prm === "none") {
+      count = 0;
+    }
     if (noRomance) count = 0;
 
     var charName = (basic && basic.name) || "无名";
@@ -399,23 +448,33 @@
       type: type, moments: moments,
       start: count > 0 ? weightedPick(rng, list("romanceStart")) : null,
       end: count > 0 ? weightedPick(rng, list("romanceEnd")) : null,
-      note: noRomance ? "此道修成之后，无论遇见谁，情缘那一栏都不会再有数字。"
+      note: (romanceNote ? romanceNote + " " : "") + (noRomance ? "此道修成之后，无论遇见谁，情缘那一栏都不会再有数字。"
         : count === 0 ? "一辈子没动过心，也没被人动过心。"
-        : "有过 " + count + " 段" + (others.length ? "，其中 " + others.length + " 段连名字都没留下。" : "。")
+        : "有过 " + count + " 段" + (others.length ? "，其中 " + others.length + " 段连名字都没留下。" : "。"))
     };
   }
 
   /* ================= 第五抽：结局 ================= */
   function drawEnding(seed, basic, path, spirit, mode) {
     var rng = stageRng(seed, mode, "ending");
-    var demise = tieredPick(rng, list("demise"), curve("demise", mode));
+    // 暴毙风险来自种族 + 道途：越危险，结局越容易走到「战死/走火入魔/尸骨无存」那一档，寿数也更短
+    var rtr = (basic && basic.race && basic.race.traits) || {};
+    var ptraits = (basic && basic.pathway && basic.pathway.traits) || {};
+    var risk = (rtr.risk || 0) + (ptraits.risk || 0);
+    var dv = curve("demise", mode).slice();
+    if (risk > 0) {
+      dv = dv.map(function (p, t) { return p * (1 + risk * 0.07 * t); });
+      var sum = dv.reduce(function (a, b) { return a + b; }, 0) || 1;
+      dv = dv.map(function (p) { return p / sum; });
+    }
+    var demise = tieredPick(rng, list("demise"), dv);
     var power = (path && path.power) || 20;
     var realm = (path && path.peak && path.peak.realm) || "炼气";
-    var age = clamp(Math.round(Math.pow(power, 1.55) * rng.range(0.6, 1.5) + 20), 17, 4000);
+    var age = clamp(Math.round(Math.pow(power, 1.55) * rng.range(0.6, 1.5) * Math.max(0.35, 1 - risk * 0.11) + 20), 17, 4000);
     // 彩蛋：极稀有，抽中就是一段离谱的元叙事
     var egg = rng.chance(MODES[modeOf(mode)].egg) ? weightedPick(rng, list("egg")) : null;
     return {
-      demise: demise, age: age, realm: realm, egg: egg,
+      demise: demise, age: age, realm: realm, egg: egg, risk: risk,
       note: "享年 " + age + " 岁 · " + realm
     };
   }
@@ -485,7 +544,7 @@
     var out = [];
     function add(key, e) { if (e && e.id) out.push({ key: key, id: e.id }); }
     var b = p.basic || {}, sp = p.spirit || {}, pa = p.path || {}, bo = p.bond || {}, en = p.ending || {};
-    ["race", "profession", "mark", "hairColor", "hairStyle", "region", "origin", "encounter",
+    ["race", "pathway", "profession", "mark", "hairColor", "hairStyle", "region", "origin", "encounter",
      "lookForm", "lookAura", "temperMain", "temperTag", "temperQuirk"].forEach(function (k) { add(k, b[k]); });
     if (b.parts) { add("surname", b.parts.surname); add("givenName", b.parts.givenName); add("daoName", b.parts.daoName); }
     ["root", "physique", "art", "boon"].forEach(function (k) {
@@ -511,6 +570,9 @@
     bits.push((b.name || "无名") + (b.daoName ? "（道号" + b.daoName + "）" : "") + "，" + (b.gender || "—") + "，" +
       (b.race ? b.race.name : "—") + "，" + (b.region ? b.region.text.split("，")[0] : "—") + "人。");
     if (b.profession) bits.push("职业：" + b.profession.name + "（" + b.profession.class + "）——" + b.profession.text + "。");
+    if (b.pathway) bits.push("道途「" + b.pathway.name + "」：" + b.pathway.text +
+      (b.pathway.traits && b.pathway.traits.tags ? "（" + b.pathway.traits.tags.join("、") + "）" : "") + "。");
+    if (b.race && b.race.traits && b.race.traits.tags) bits.push("种族特质：" + b.race.traits.tags.join("、") + "。");
     bits.push("颜值 " + (b.face ? b.face.score.toFixed(1) : "—") + "/10（" + (b.face ? b.face.note.split("：")[0] : "—") + "），" +
       (b.hairColor ? b.hairColor.text.split("，")[0] : "—") + "，" + (b.hairStyle ? b.hairStyle.name : "—") +
       "，" + (b.mark ? b.mark.name : "无异征") + "。");
@@ -549,6 +611,7 @@
     var bad = {}, examples = [], noRomanceChecked = 0, noRomanceOK = 0;
     var genderHist = {}, profHist = {}, raceHist = {}, ranks = [], eggs = 0, legends = 0;
     var couples = 0, oppSex = 0, sameSex = 0, rolesOK = 0, typeOK = 0, momentOK = 0;
+    var jianx = 0, jianxSchool = 0, jianxRomance = 0, longYI = 0, pathHist = {};
     for (var i = 0; i < n; i++) {
       var p;
       try { p = generateProfile(1000 + i * 2654435761 % 4294967296, mode); }
@@ -557,6 +620,8 @@
       var b = p.basic || {}, sp = p.spirit || {}, pa = p.path || {}, bo = p.bond || {}, en = p.ending || {};
       chk(p.mode === mode, "mode");
       chk(b.name && b.gender && b.race && b.profession && b.profession.class && b.temperTag && b.mark, "basic");
+      chk(b.pathway && b.pathway.traits && (b.pathway.traits.tags || []).length >= 1, "pathway");
+      chk(b.race && b.race.traits && (b.race.traits.tags || []).length >= 1, "raceTraits");
       chk(b.hairColor && /^[0-9a-f]{6}$/.test((b.hairColor.color || "").replace("#", "")), "hairColorHex");
       chk(b.hairStyle && b.hairStyle.style, "hairStyleCode");
       chk(b.face && b.face.score >= 1 && b.face.score <= 10, "face");
@@ -581,6 +646,14 @@
           if (bo.partner.gender === b.gender) { sameSex++; if (bo.roles && bo.roles.text) rolesOK++; }
           else oppSex++;
         }
+      }
+      // 剑修：功法必须是剑门，情缘必须「非无情即风流」
+      pathHist[b.pathway.name] = (pathHist[b.pathway.name] || 0) + 1;
+      if (b.race.name === "龙裔") longYI++;
+      if (b.pathway.name === "剑修") {
+        jianx++;
+        if (pa.technique.school === "剑") jianxSchool++;
+        if (bo.count === 0 || bo.count >= 3) jianxRomance++;
       }
       genderHist[b.gender] = (genderHist[b.gender] || 0) + 1;
       profHist[b.profession.class] = (profHist[b.profession.class] || 0) + 1;
@@ -614,6 +687,9 @@
       (couples ? (oppSex / (oppSex + sameSex) * 100).toFixed(1) : "0") + " / 同性 " +
       (couples ? (sameSex / (oppSex + sameSex) * 100).toFixed(1) : "0") + "%" +
       "　恋情类型 " + typeOK + "　相恋趣事 " + momentOK + "　同性标攻受 " + rolesOK + "/" + sameSex);
+    lines.push("道途：" + Object.keys(pathHist).map(function (k) { return k + " " + (pathHist[k] / total * 100).toFixed(0) + "%"; }).join(" · "));
+    lines.push("剑修：功法走剑门 " + jianxSchool + "/" + jianx + "　情缘非无情即风流 " + jianxRomance + "/" + jianx +
+      "　龙裔 " + (longYI / total * 100).toFixed(1) + "%（约 1/" + (longYI ? (total / longYI).toFixed(1) : "∞") + "）");
     lines.push("性别：" + Object.keys(genderHist).map(function (k) { return k + " " + (genderHist[k] / total * 100).toFixed(1) + "%"; }).join(" · "));
     lines.push("无情道归零情缘：" + noRomanceOK + " / " + noRomanceChecked +
       (noRomanceChecked && noRomanceOK === noRomanceChecked ? "（不变量成立）" : "（不变量被破坏！）"));
