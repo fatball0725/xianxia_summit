@@ -705,15 +705,18 @@
       px.line(A3[0], A3[1], B3[0], B3[1], rgba(RGB.ink, 255));
     }
     for (var i6 = 0; i6 < 6; i6++) px.rect(Math.round(pts[i6][0]) - 1, Math.round(pts[i6][1]) - 1, 2, 2, rgba(RGB.accent, 255));
-    // 轴标签用 HTML（宋体更清晰）
+    // 轴标签用 HTML（宋体更清晰）：以画布中心为原点、用 px 定位到画布外侧的留白里。
+    // 盒子里画布居中（左侧 26px、132 宽），所以中心是 26+66=92；R=80 保证任何轴都不会顶到盒边。
     var wrap = el(".radarwrap", scope);
     if (wrap && !el(".radar-lbl", wrap)) {
+      var ccx = 26 + 66, ccy = 26 + 66, R = 80;
       keys.forEach(function (k, i) {
-        var a = -Math.PI / 2 + i * Math.PI / 3, R = MAXR + 13;
+        var a = -Math.PI / 2 + i * Math.PI / 3;
         var lbl = document.createElement("span");
-        lbl.className = "radar-lbl"; lbl.textContent = k;
-        lbl.style.left = (50 + Math.cos(a) * (R / 66 * 100)) + "%";
-        lbl.style.top = (50 + Math.sin(a) * (R / 66 * 100)) + "%";
+        lbl.className = "radar-lbl";
+        lbl.textContent = k;
+        lbl.style.left = (ccx + Math.cos(a) * R) + "px";
+        lbl.style.top = (ccy + Math.sin(a) * R) + "px";
         wrap.appendChild(lbl);
       });
     }
@@ -1209,7 +1212,26 @@
         "sprite 画布 = " + sprites.join(" / "),
         "sprite 位置 = " + els(".sprite-cv").map(function (c) { return rect(c); }).join(" / "),
         "panel 位置 = " + els("#stageSlot .panel").map(function (c) { return rect(c); }).join(" / "),
-        "radar 画布 = " + els(".radar-cv").map(function (c) { return c.width + "x" + c.height + " css " + getComputedStyle(c).width; }).join(" / "),
+        (function () {
+          // 六维雷达：轴标签必须完整落在雷达盒子内（盒子外会被卡片 overflow:hidden 裁掉）
+          var wrappers = els(".radarwrap");
+          if (!wrappers.length) return "radar 标签 = 未渲染";
+          var res = [], bad = 0;
+          wrappers.forEach(function (wr) {
+            var b = wr.getBoundingClientRect();
+            els(".radar-lbl", wr).forEach(function (l) {
+              var r = l.getBoundingClientRect();
+              var ok = r.left >= b.left - 0.5 && r.right <= b.right + 0.5 &&
+                       r.top >= b.top - 0.5 && r.bottom <= b.bottom + 0.5;
+              if (!ok) bad++;
+              res.push(l.textContent + (ok ? "✓" : "✗"));
+            });
+          });
+          var dl = el(".dimlist");
+          return "radar 标签 = " + res.join(" ") + " → " + (bad ? bad + " 个越界！" : "全部在盒内") +
+            "  |  dimlist " + (dl ? (dl.scrollWidth > dl.clientWidth + 1 ?
+              "横向溢出 " + dl.scrollWidth + ">" + dl.clientWidth : "不溢出") : "-");
+        })(),
         $("sheetCv") ? ("sheet = " + rect($("sheetCv")) + " 格=26x34 scale=5 cols=10") : "sheet = -",
         "sigil = " + ($("sigilCv") ? $("sigilCv").width + " css " + getComputedStyle($("sigilCv")).width : "-"),
         "body scrollHeight = " + document.body.scrollHeight,

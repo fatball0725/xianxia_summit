@@ -209,14 +209,16 @@ h1,h2,h3,h4{font-family:var(--song);font-weight:700;margin:0;}
   border-top:3px solid var(--ink);border-bottom:3px solid var(--ink);
   background:var(--beige-2);box-shadow:inset 0 2px 0 rgba(255,255,255,.5),inset 0 -2px 0 rgba(0,0,0,.12);
 }
-.radarwrap{position:relative;width:132px;height:132px;flex:0 0 132px;}
-.radar-cv{width:132px;height:132px;image-rendering:pixelated;display:block;}
-.radar-lbl{position:absolute;font-size:12px;color:var(--ink-2);transform:translate(-50%,-50%);white-space:nowrap;}
+/* 六维雷达：画布是 66 逻辑像素 × 2 倍 = 132px（必须保持整数倍才不糊）。
+   盒子要比画布大一圈，轴标签才有地方放——否则标签会被卡片 overflow:hidden 裁掉。 */
+.radarwrap{position:relative;width:184px;height:184px;flex:0 0 184px;margin:0 auto;}
+.radar-cv{position:absolute;left:26px;top:26px;width:132px;height:132px;image-rendering:pixelated;display:block;}
+.radar-lbl{position:absolute;font-size:12.5px;color:var(--ink-2);transform:translate(-50%,-50%);white-space:nowrap;letter-spacing:.06em;}
 .dimlist{flex:1;display:grid;grid-template-columns:repeat(2,1fr);gap:7px 14px;}
 .dim{display:flex;align-items:center;gap:6px;font-size:13px;}
 .dim-k{color:var(--ink-2);letter-spacing:.12em;flex:0 0 34px;}
 .dim-bar{flex:1;display:flex;gap:2px;}
-.seg{width:9px;height:11px;background:#cbb994;box-shadow:inset 0 0 0 1px rgba(36,29,20,.28);}
+.seg{flex:1 1 0;min-width:5px;height:11px;background:#cbb994;box-shadow:inset 0 0 0 1px rgba(36,29,20,.28);}
 .seg.on{background:var(--ink-2);box-shadow:inset 0 0 0 1px rgba(36,29,20,.6),inset 2px 0 0 rgba(255,255,255,.18);}
 .seg.on.hi{background:var(--accent);}
 .dim-v{flex:0 0 18px;text-align:right;color:var(--ink);font-weight:700;font-size:12.5px;}
@@ -401,7 +403,7 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
 .mod.down{color:var(--accent);border-color:var(--accent);}
 .mod.flag{color:var(--beige);background:var(--accent);border-color:var(--accent);}
 
-.combat{display:flex;gap:16px;align-items:center;}
+.combat{display:flex;flex-wrap:wrap;gap:16px;align-items:center;}
 .peak-line{font-size:13px;color:var(--ink-2);line-height:1.8;}
 .peak-line b{color:var(--ink);}
 
@@ -441,8 +443,35 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
   .sheet{padding:12px 12px 18px;}
   .card-name{font-size:28px;}
   .card-meta{text-align:left;}
-  .statband{flex-direction:column;align-items:stretch;gap:10px;}
-  .radarwrap{align-self:center;}
+
+  /* ---- 六维：手机上雷达居中、标签有留白，格子条改单列（一屏读完，不再挤成两列）----
+     容器是 .combat（雷达 + 一段说明 + 六维格子条），横排会横向溢出，所以手机改竖排。 */
+  .combat{flex-direction:column;align-items:stretch;gap:14px;padding:16px 14px;}
+  .combat>div:not(.radarwrap){width:100%;min-width:0;}
+  .radarwrap{flex:0 0 auto;align-self:center;width:184px;}
+  .dimlist{width:100%;grid-template-columns:1fr;gap:9px;}
+  .dim{font-size:15px;gap:9px;}
+  .dim-k{flex:0 0 46px;font-size:14.5px;letter-spacing:.08em;}
+  .seg{height:13px;}
+  .dim-v{flex:0 0 24px;font-size:14.5px;}
+  .peak-line{font-size:14.5px;}
+
+  /* ---- 手机上整体加一档字号、行高略收，减轻"密"的感觉 ---- */
+  .card-origin,.card-meta,.fate-v,.term li,.entry-body p,.card-foot p{font-size:14.5px;line-height:1.85;}
+  .entry-body b{font-size:19px;}
+  .entry-tag,.term h4{font-size:13px;}
+  .card-dao{font-size:13.5px;}
+  .fate-k{font-size:13px;}
+  .tierpill{font-size:11.5px;}
+  .card-seed{font-size:12px;}
+  .cx,.modal-box ul,.sheet-stat,.pct{font-size:14px;}
+  .hmain b{font-size:17px;}
+  .hmain small,.hright{font-size:12.5px;}
+  .altar-line{font-size:15px;}
+  .ah-sub{font-size:13px;}
+  /* 底部「总述」是上面各栏的重复内容，手机上只留 4 行，避免一大坨密字 */
+  .card-foot p{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;}
+
   .terms{grid-template-columns:1fr;}
   .entry{grid-template-columns:1fr;gap:5px;}
   .entry-tag{justify-self:start;padding:1px 8px;}
@@ -462,8 +491,8 @@ body.no-anim *,body.no-anim *::before,body.no-anim *::after{
 @media (max-width:420px){
   .card-name{font-size:25px;}
   .rarity-name{font-size:18px;}
-  .dim-k{flex-basis:30px;}
-  .seg{width:8px;height:10px;}
+  .dim-k{flex-basis:42px;}
+  .seg{height:12px;}
   .card-kicker{letter-spacing:.18em;}
   .ah-main{font-size:23px;}
 }
