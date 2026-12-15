@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>亿万种仙途 · 五段抽卡，抽出一个人的一生</title>
+<meta name="description" content="按住法阵五段召唤：基础信息、灵根天赋、山门功法、情缘、结局，拼出一位修士的完整传记。画面全部由代码现画的像素。">
+
+<!-- 装到手机主屏幕（PWA）：加到主屏幕后全屏打开，HTTPS 下还能离线玩 -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#e7dabb">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="仙途">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="bg">
+  <div class="bg-dither"></div>
+  <div class="bg-glow"></div>
+  <div class="bg-stars" id="bgStars"></div>
+</div>
+
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark">亿万种仙途</span>
+    <span class="brand-sub">五段抽卡 · 抽出一个人的一生</span>
+  </div>
+  <nav class="topnav">
+    <button class="navbtn is-on" data-view="summon">召唤台</button>
+    <button class="navbtn" data-view="codex">图鉴</button>
+    <button class="navbtn" data-view="history">召唤记录</button>
+    <button class="navbtn navbtn-q" id="btn-help" title="怎么玩">?</button>
+  </nav>
+</header>
+
+<main class="stage">
+
+  <!-- ===== 召唤台：五段逐段抽 ===== -->
+  <section class="view view-summon is-on" data-view="summon">
+    <div class="draw-head">
+      <div class="modebar" id="modeBar">
+        <button class="modebtn is-on" data-mode="mortal">普通人<small>大多数人生来普通</small></button>
+        <button class="modebtn" data-mode="great">大能<small>万里挑一的强者</small></button>
+      </div>
+      <div class="steps" id="stepBar"></div>
+      <h2 class="draw-title" id="drawTitle"></h2>
+      <p class="draw-hint" id="drawHint"></p>
+    </div>
+
+    <div class="altar-wrap">
+      <div class="altar" id="altar" role="button" tabindex="0" aria-label="按住法阵召唤">
+        <canvas id="sigilCv" class="sigil-cv" width="128" height="128"></canvas>
+        <div class="altar-hint" id="altarHint">
+          <span class="ah-main">按住</span>
+          <span class="ah-sub">按住法阵聚气，松手即抽</span>
+        </div>
+      </div>
+      <p class="altar-line" id="altarLine">三千世界，亿万生灵。<br>今天轮到谁被你看见？</p>
+      <div class="draw-actions">
+        <button class="act act-small" id="btn-restart">重新开始一位</button>
+        <button class="act act-small" id="btn-finish" hidden>查看完整命格卡</button>
+      </div>
+    </div>
+
+    <div class="stage-slot" id="stageSlot"></div>
+  </section>
+
+  <!-- ===== 完整命格卡 ===== -->
+  <section class="view view-card" data-view="card">
+    <div class="card-slot" id="cardSlot"></div>
+    <div class="card-actions">
+      <button class="act act-main" id="btn-again">再抽一位</button>
+      <button class="act" id="btn-keep">收录明细</button>
+      <button class="act" id="btn-copy">复制传记</button>
+      <button class="act" id="btn-back">回召唤台</button>
+    </div>
+  </section>
+
+  <!-- ===== 像素小人画廊（?avatar=1，用来验收形象生成） ===== -->
+  <section class="view view-avatar" data-view="avatar">
+    <div class="sheet">
+      <div class="sheet-head"><h2>形象画廊</h2><span class="sheet-stat" id="avatarStat"></span></div>
+      <div class="avatar-grid" id="avatarGrid"></div>
+    </div>
+  </section>
+
+  <!-- ===== 图鉴 ===== -->
+  <section class="view view-codex" data-view="codex">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>图鉴</h2>
+        <span class="sheet-stat" id="codexProgress"></span>
+      </div>
+      <div class="tabs" id="codexTabs"></div>
+      <div class="codex-body" id="codexBody"></div>
+    </div>
+  </section>
+
+  <!-- ===== 召唤记录 ===== -->
+  <section class="view view-history" data-view="history">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>召唤记录</h2>
+        <span class="sheet-stat" id="historyProgress"></span>
+      </div>
+      <div class="history-body" id="historyBody"></div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="footbar">
+  <span class="foot-stat" id="footStat">尚未召唤过任何修士</span>
+  <div class="foot-right">
+    <button class="act act-small" id="btn-export">导出存档</button>
+    <button class="act act-small" id="btn-import">导入存档</button>
+    <input type="file" id="fileImport" accept="application/json,.json" hidden>
+    <button class="act act-small act-danger" id="btn-reset">清空存档</button>
+  </div>
+</footer>
+
+<!-- ===== 揭晓演出 ===== -->
+<div class="overlay" id="overlay" aria-hidden="true">
+  <canvas id="fx" class="fx"></canvas>
+  <div class="ov-flash" id="ovFlash"></div>
+  <div class="ov-beam" id="ovBeam"></div>
+  <div class="ov-banner" id="ovBanner"><span class="ov-banner-name"></span><span class="ov-banner-desc"></span></div>
+  <div class="ov-skip">点一下跳过演出</div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="modalHelp" aria-hidden="true">
+  <div class="modal-box">
+    <div class="modal-head"><h3>怎么玩</h3></div>
+    <ul>
+      <li><b>按住法阵约半秒</b>，松手即抽。一位修士要抽<b>五段</b>，一段段把这个人拼出来；中途松手会溃散，不影响任何东西。</li>
+      <li><b>第一抽 · 基础信息</b>：长相、种族、性别、发色发型、特殊外貌（异征）。像素小人会真的按这些参数画出来——红发就是红发，狐妖就有狐耳和尾巴，龙族就有角和鳞。</li>
+      <li><b>第二抽 · 灵根与天赋</b>：灵根（属性＋品级＋出现概率）、特殊体质、本命神通、天赋。</li>
+      <li><b>第三抽 · 山门与功法</b>：拜入山门还是散修；修哪门功法（带评分与详细效果，还有数值修正——无情道会让情缘一栏永远是空的）；结交了谁；有什么难忘的记忆；以及<b>巅峰战力六维</b>。</li>
+      <li><b>第四抽 · 情缘</b>：一辈子几段，还是孤独一生；对方是谁（种族、性别、像素小人）。</li>
+      <li><b>第五抽 · 结局</b>：陨落、战死、沉睡等待唤醒……五段抽完，合成一张完整命格卡。</li>
+      <li>词条自动进<b>图鉴</b>；<b>召唤记录</b>存最近 150 位，点任意一条都能原样召回那份传记。存档在你自己浏览器里，可导出成文件换设备。</li>
+    </ul>
+    <p class="modal-foot">全部内容为原创虚构。词库可以往后追加，画面与像素小人都是代码现画的，没有任何图片素材。</p>
+    <button class="act act-main" data-close="modalHelp">知道了</button>
+  </div>
+</div>
+
+<pre id="selftestOut" hidden></pre>
+
+<script src="data.js"></script>
+<script src="pix.js"></script>
+<script src="engine.js"></script>
+<script src="avatar.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
