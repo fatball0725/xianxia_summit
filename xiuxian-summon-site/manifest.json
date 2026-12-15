@@ -1,0 +1,21 @@
+{
+  "name": "亿万种仙途 · 随机召唤一位修士",
+  "short_name": "亿万种仙途",
+  "description": "按住法阵，从三千世界里随机召唤一位修士，看 TA 走上了哪一条道。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "id": "xiuxian-summon",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#100d09",
+  "theme_color": "#e7dabb",
+  "categories": ["games", "entertainment"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
